@@ -27,7 +27,7 @@ async function boot() {
 
   const user = await login();
   state.me = { uid: user.uid, name: user.name, color: colorFor(user.uid + user.name) };
-  $('#me').innerHTML = `<span class="dot" style="background:${state.me.color}"></span>${esc(state.me.name)}`;
+  $('#me').innerHTML = `${avatar(state.me.name, state.me.color)}<span>${esc(state.me.name)}</span>`;
 
   wireUi();
   const fromUrl = new URLSearchParams(location.search).get('d');
@@ -85,7 +85,29 @@ function openDay(date) {
     store.watchPresence(date, p => { state.presence = p; renderPresence(); renderOnline(); }),
   );
   store.setPresence(date, state.me, null).catch(console.warn);
+  renderDayHead();
   render();
+}
+
+const toDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const initials = n => String(n || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase() || '?';
+const avatar = (name, color) => `<span class="av" style="background:${esc(color)}" title="${esc(name)}">${esc(initials(name))}</span>`;
+
+function renderDayHead() {
+  const today = ymd(new Date());
+  const dt = toDate(state.date);
+  const diff = Math.round((dt - toDate(today)) / 864e5);
+  const rel = diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : diff === -1 ? 'yesterday' : diff > 0 ? `in ${diff} days` : `${-diff} days ago`;
+  $('#big-day').textContent = dt.getDate();
+  $('#big-weekday').textContent = dt.toLocaleDateString(undefined, { weekday: 'long' });
+  $('#big-month').innerHTML = `${esc(dt.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }))}, <b>${rel}</b>`;
+  const first = addDays(today, -RETAIN_DAYS);
+  $('#strip').innerHTML = Array.from({ length: RETAIN_DAYS + 14 }, (_, i) => {
+    const d = addDays(first, i), x = toDate(d);
+    const cls = [d < today && 'past', d === today && 'is-today', d === state.date && 'on'].filter(Boolean).join(' ');
+    return `<button class="${cls}" data-date="${d}" title="${esc(x.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }))}"><span class="wd">${esc(x.toLocaleDateString(undefined, { weekday: 'short' }))}</span><span class="dn">${x.getDate()}</span></button>`;
+  }).join('');
+  $('#strip .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 const getRow = id => state.rows.find(r => r.id === id);
@@ -119,20 +141,33 @@ function sectionHtml(t) {
   const rows = rowsOf(t.id);
   const req = Number(state.day.required?.[t.id] ?? 0);
   const filled = rows.filter(isFilled).length;
-  const cls = !req ? 'unset' : filled < req ? 'short' : filled > req ? 'over' : 'ok';
+  const short = Math.max(0, req - filled);
+  const slots = Array.from({ length: Math.min(Math.max(req, filled), 60) },
+    (_, i) => `<i class="slot${i >= filled ? ' miss' : req && i >= req ? ' extra' : ''}"></i>`).join('');
+  const fill = req
+    ? `<b>${filled}</b> of ${req}${short ? `, <em>${short} short</em>` : filled > req ? `, ${filled - req} extra` : ', full'}`
+    : `<b>${filled}</b> driver${filled === 1 ? '' : 's'}, no target set`;
   const body = rows.length
     ? rows.map(rowHtml).join('')
-    : `<tr class="empty"><td colspan="${COLS.length + 1}">No drivers yet. Import from the poll sheet or add a row.</td></tr>`;
+    : `<tr class="empty"><td colspan="${COLS.length + 1}">No ${t.label.toLowerCase()} drivers yet. Import from the poll sheet, or add one below.</td></tr>`;
   return `<section class="sec" data-type="${t.id}">
     <header>
       <h2>${t.label}</h2>
-      <span class="count ${cls}" title="Drivers filled / required">${filled} / <input class="req-input" data-type="${t.id}" type="number" min="0" max="999" value="${req}"> required</span>
-      <button class="add-row" data-type="${t.id}">+ Add row</button>
+      <div class="slots" aria-hidden="true">${slots}</div>
+      <span class="fill${short ? ' short' : ''}">${fill}</span>
+      <span class="req">Required
+        <span class="stepper">
+          <button class="req-step" data-type="${t.id}" data-d="-1" aria-label="One fewer ${t.label} driver">−</button>
+          <input class="req-input" id="req-${t.id}" data-type="${t.id}" type="number" min="0" max="999" value="${req}" aria-label="${t.label} drivers required">
+          <button class="req-step" data-type="${t.id}" data-d="1" aria-label="One more ${t.label} driver">+</button>
+        </span>
+      </span>
     </header>
-    <table class="grid">
+    <div class="tablewrap"><table class="grid">
       <thead><tr><th class="num">#</th>${COLS.map(c => `<th class="c-${c.id}">${c.label}</th>`).join('')}</tr></thead>
       <tbody>${body}</tbody>
-    </table>
+    </table></div>
+    <button class="add-row" data-type="${t.id}">+ Add ${t.label.toLowerCase()} driver</button>
   </section>`;
 }
 
@@ -146,6 +181,8 @@ function rowHtml(r, i) {
 
 function applySelection(scroll = true) {
   document.querySelectorAll('td.sel').forEach(td => td.classList.remove('sel'));
+  const row = state.sel && getRow(state.sel.rowId);
+  $('#selinfo').innerHTML = row ? `Selected: <b>${esc(describe(row))}</b>, ${esc(colLabel(state.sel.col))}` : 'Click a cell to select it, then mark it';
   if (!state.sel) return;
   const td = cellEl(state.sel.rowId, state.sel.col);
   if (!td) return;
@@ -175,23 +212,35 @@ function renderPresence() {
 
 function renderOnline() {
   const people = Object.values(state.presence).filter(p => p.name);
-  $('#online').innerHTML = people.map(p => `<span class="chip" title="${esc(p.name)} is viewing this day"><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.name)}</span>`).join('');
+  $('#online').innerHTML = people.map(p => avatar(p.name, p.color)).join('') + (people.length ? `<span class="count">${people.length} on this day</span>` : '');
 }
 
 function renderSummary() {
   const filled = state.rows.filter(isFilled);
+  const F = filled.length;
+  const req = TYPES.reduce((sum, t) => sum + Number(state.day.required?.[t.id] ?? 0), 0);
   const n = (...ks) => filled.filter(r => ks.some(k => r.status?.[k] === 'green')).length;
-  const red = state.rows.filter(r => Object.values(r.status || {}).includes('red')).length;
-  $('#summary').innerHTML = filled.length
-    ? `Groomed <b>${n('grooming')}/${filled.length}</b> · Started <b>${n('start')}/${filled.length}</b> · Stood down <b>${n('end', 'standDown')}/${filled.length}</b>${red ? ` · <span class="red-text">${red} issue${red > 1 ? 's' : ''}</span>` : ''}`
-    : '';
+  const issues = state.rows.filter(r => Object.values(r.status || {}).includes('red')).length;
+  const stat = (fig, of, label, cls = '') => `<div class="stat ${cls}">
+      <div class="fig">${fig}${of != null ? `<small>/${of}</small>` : ''}</div>
+      <div class="lbl">${label}</div>
+      <div class="bar${of == null ? ' blank' : ''}"><i style="width:${of ? Math.min(100, fig / of * 100) : 0}%"></i></div>
+    </div>`;
+  const done = k => (F && k === F ? 'good' : '');
+  $('#stats').innerHTML = [
+    stat(F, req || null, req ? 'Drivers filled' : 'Drivers, no target set', req ? (F >= req ? 'good' : 'bad') : ''),
+    stat(n('grooming'), F, 'Groomed', done(n('grooming'))),
+    stat(n('start'), F, 'Started on time', done(n('start'))),
+    stat(n('end', 'standDown'), F, 'Stood down', done(n('end', 'standDown'))),
+    stat(issues, null, issues === 1 ? 'Issue' : 'Issues', issues ? 'bad' : ''),
+  ].join('');
 }
 
 function renderLog() {
   const fmt = ms => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   $('#log').innerHTML = state.log.length
-    ? state.log.map(e => `<li><time>${fmt(e.at)}</time> <b style="color:${esc(e.color || '#333')}">${esc(e.by)}</b> ${esc(e.text)}</li>`).join('')
-    : '<li class="muted">No changes yet today.</li>';
+    ? state.log.map(e => `<li>${avatar(e.by, e.color || '#777')}<div><div class="who"><b>${esc(e.by)}</b><time>${fmt(e.at)}</time></div><div class="what">${esc(e.text)}</div></div></li>`).join('')
+    : '<li class="empty">No changes on this day yet.</li>';
 }
 
 // ---------- Selection & editing ----------
@@ -277,6 +326,7 @@ function wireUi() {
   $('#next-day').onclick = () => openDay(addDays(state.date, 1));
   $('#today').onclick = () => openDay(ymd(new Date()));
   $('#date').onchange = e => e.target.value && openDay(e.target.value);
+  $('#strip').onclick = e => { const b = e.target.closest('button[data-date]'); if (b) openDay(b.dataset.date); };
 
   $('#me').onclick = async () => {
     const msg = store.mode === 'firebase' ? 'Sign out?' : 'Change your name?';
@@ -298,7 +348,17 @@ function wireUi() {
     select(td.dataset.row, td.dataset.col || 'driver');
   });
   sections.addEventListener('dblclick', e => { if (e.target.closest('td.cell')) startEdit(); });
+  const reqLogTimers = {};
   sections.addEventListener('click', e => {
+    const step = e.target.closest('.req-step');
+    if (step) {
+      const type = step.dataset.type;
+      const n = Math.max(0, Number(state.day.required?.[type] ?? 0) + Number(step.dataset.d));
+      write(store.setRequired(state.date, type, n));
+      clearTimeout(reqLogTimers[type]);
+      reqLogTimers[type] = setTimeout(() => log(`set ${typeLabel(type)} required to ${n}`), 1500);
+      return;
+    }
     const add = e.target.closest('.add-row');
     if (!add) return;
     const id = newId();

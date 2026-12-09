@@ -4,48 +4,64 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Activation List</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
   <div id="login" class="overlay" hidden>
-    <form id="login-form" class="card">
-      <h1>Activation List</h1>
+    <form id="login-form" class="login">
+      <h1>Activation list</h1>
       <p id="login-hint" class="muted"></p>
-      <label id="email-field">Email<input type="email" name="email" autocomplete="username"></label>
-      <label id="password-field">Password<input type="password" name="password" autocomplete="current-password"></label>
-      <label>Your name (shown to others)<input name="displayName" maxlength="30" required></label>
+      <label id="email-field">Email<input id="login-email" type="email" name="email" autocomplete="username"></label>
+      <label id="password-field">Password<input id="login-password" type="password" name="password" autocomplete="current-password"></label>
+      <label>Your name, as others will see it<input id="login-name" name="displayName" maxlength="30" required></label>
       <p id="login-error" class="error"></p>
-      <button type="submit" class="primary">Continue</button>
+      <button type="submit" class="primary big">Continue</button>
     </form>
   </div>
 
-  <header class="topbar">
-    <div class="brand">Activation List</div>
-    <div class="daynav">
-      <button id="prev-day" title="Previous day">‹</button>
-      <input type="date" id="date">
-      <button id="next-day" title="Next day">›</button>
-      <button id="today">Today</button>
-    </div>
+  <header class="top">
+    <div class="brand">Activation list</div>
     <div class="spacer"></div>
-    <div id="online" class="online"></div>
-    <span id="mode-badge" class="badge" hidden title="Add your Firebase config in js/config.js to share with your team">Demo mode · saved in this browser only</span>
-    <button id="me" class="me" title="Sign out / change name"></button>
+    <div id="online" class="avatars"></div>
+    <span id="mode-badge" class="badge" hidden title="Add your Firebase config in js/config.js to share with your team">Demo mode, this browser only</span>
+    <button id="me" class="me" title="Sign out or change name"></button>
   </header>
 
+  <section class="dayband">
+    <div class="dayhead">
+      <div class="bignum" id="big-day"></div>
+      <div class="daytext">
+        <div class="weekday" id="big-weekday"></div>
+        <div class="month" id="big-month"></div>
+        <div class="daynav">
+          <button id="prev-day" class="icon" title="Previous day" aria-label="Previous day">‹</button>
+          <input type="date" id="date" aria-label="Pick a date">
+          <button id="next-day" class="icon" title="Next day" aria-label="Next day">›</button>
+          <button id="today">Today</button>
+        </div>
+      </div>
+    </div>
+    <div id="stats" class="stats"></div>
+  </section>
+
+  <nav class="strip-wrap" aria-label="Days"><div id="strip" class="strip"></div></nav>
+
   <div class="toolbar">
-    <span class="label">Mark cell:</span>
-    <button class="st green" data-status="green" title="Alt+1">✓ Done / on time</button>
-    <button class="st yellow" data-status="yellow" title="Alt+2">● Changed</button>
-    <button class="st red" data-status="red" title="Alt+3">✕ Problem</button>
-    <button class="st" data-status="" title="Alt+0">Clear</button>
-    <span class="sep"></span>
-    <button id="replace">Replace driver</button>
-    <button id="delete-row">Delete row</button>
-    <span class="sep"></span>
+    <div class="group" role="group" aria-label="Mark the selected cell">
+      <button class="st" data-status="green" title="Done or on time (Alt+1)"><i class="sw green"></i>Done / on time<kbd>Alt 1</kbd></button>
+      <button class="st" data-status="yellow" title="Changed (Alt+2)"><i class="sw yellow"></i>Changed<kbd>Alt 2</kbd></button>
+      <button class="st" data-status="red" title="No-show, accident or other problem (Alt+3)"><i class="sw red"></i>Problem<kbd>Alt 3</kbd></button>
+      <button class="st" data-status="" title="Clear the mark (Alt+0)"><i class="sw"></i>Clear<kbd>Alt 0</kbd></button>
+    </div>
+    <div class="group">
+      <button id="replace">Replace driver</button>
+      <button id="delete-row" class="danger">Delete row</button>
+    </div>
+    <div id="selinfo" class="selinfo"></div>
     <button id="import" class="primary">Import from sheet</button>
-    <div class="spacer"></div>
-    <div id="summary" class="summary"></div>
   </div>
 
   <main class="layout">
@@ -60,8 +76,8 @@
     <form id="replace-form" method="dialog">
       <h2>Replace driver</h2>
       <p class="muted">Replacing <b id="replace-old"></b>. The old name stays visible, crossed out, and the cell turns yellow.</p>
-      <label>New driver<input name="newDriver" required maxlength="60"></label>
-      <label>Reason (optional, added to the note)<input name="reason" maxlength="120" placeholder="e.g. cancelled last minute"></label>
+      <label>New driver<input id="replace-new" name="newDriver" required maxlength="60"></label>
+      <label>Reason, added to the note (optional)<input id="replace-reason" name="reason" maxlength="120" placeholder="e.g. cancelled last minute"></label>
       <footer>
         <button type="button" data-close>Cancel</button>
         <button type="submit" class="primary">Replace</button>
