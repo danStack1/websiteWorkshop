@@ -1,22 +1,32 @@
 #!/usr/bin/env python3
 """Generate a printable scoop STL (cup + flat paddle handle). No dependencies except numpy.
 
-Usage: python3 make_scoop.py [volume_ml] [output.stl]
-Default: 80 ml, which is ~32 g of whey at ~0.40 g/ml bulk density.
-Weigh a level scoop and rescale volume_ml by (32 / measured_grams).
+Usage: python3 make_scoop.py [volume_ml] [output.stl] [style]
+  style "paddle" (default): full-height flat paddle handle, prints with no supports.
+  style "stock": looks like a stock tub scoop (flat strip handle level with the rim);
+                 needs supports under the handle.
+Weigh a level scoop and rescale volume_ml by (target_g / measured_g).
 """
 import sys
 import numpy as np
 
 vol_ml = float(sys.argv[1]) if len(sys.argv) > 1 else 80.0
 out = sys.argv[2] if len(sys.argv) > 2 else f"scoop_{vol_ml:g}ml.stl"
+style = sys.argv[3] if len(sys.argv) > 3 else "paddle"
 
-ID = 50.0        # inner diameter, mm
 WALL = 1.6       # wall thickness, mm (4 perimeters @ 0.4 nozzle)
 FLOOR = 2.0      # floor thickness, mm
-HANDLE_LEN = 75  # handle length beyond cup wall, mm
-HANDLE_T = 6     # handle thickness, mm (a full-height flat paddle, so it prints with no supports)
 N = 160          # segments around the cup
+if style == "stock":
+    ID = 46.0         # inner diameter, mm (taller, narrower cup like a stock scoop)
+    HANDLE_LEN = 80   # handle length beyond cup wall, mm
+    HANDLE_Y = 14.0   # handle strip width, mm
+    HANDLE_Z = 4.5    # handle strip thickness, mm (top flush with the rim)
+else:
+    ID = 50.0
+    HANDLE_LEN = 75
+    HANDLE_Y = 6.0    # paddle thickness, mm
+    HANDLE_Z = None   # None = full cup height
 
 ri = ID / 2
 ro = ri + WALL
@@ -46,9 +56,10 @@ for (r1, z1), (r2, z2) in zip(prof, prof[1:] + prof[:1]):
             tris.append((p1a, p2b, p2a))
 
 # Handle: box starting inside the cup wall (so it never intrudes into the cavity)
-x0, x1 = ro - WALL / 2, ro + HANDLE_LEN
-y0, y1 = -HANDLE_T / 2, HANDLE_T / 2
-z0, z1 = 0.0, H
+x0 = ro - WALL / 2 if HANDLE_Z is None else ri + 0.3  # stays inside the wall, out of the cavity
+x1 = ro + HANDLE_LEN
+y0, y1 = -HANDLE_Y / 2, HANDLE_Y / 2
+z0, z1 = (0.0 if HANDLE_Z is None else H - HANDLE_Z), H
 v = np.array([[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],
               [x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]])
 faces = [(0,3,2),(0,2,1),(4,5,6),(4,6,7),(0,1,5),(0,5,4),
