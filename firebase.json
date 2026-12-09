@@ -1,0 +1,8 @@
+{
+  "hosting": {
+    "public": ".",
+    "ignore": ["firebase.json", "*.rules", "database.rules.json", "**/.*", "scoop/**", "*.md"]
+  },
+  "firestore": { "rules": "firestore.rules" },
+  "database": { "rules": "database.rules.json" }
+}
