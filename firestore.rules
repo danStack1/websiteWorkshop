@@ -1,0 +1,17 @@
+rules_version = '2';
+
+// Only the team emails listed below can read or write the activation list.
+// Edit the list, then paste this file into Firebase console → Firestore Database → Rules → Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isTeam() {
+      return request.auth != null && request.auth.token.email in [
+        'person1@example.com',
+        'person2@example.com'
+      ];
+    }
+    match /{document=**} {
+      allow read, write: if isTeam();
+    }
+  }
+}
