@@ -2,8 +2,9 @@
 import { TYPES, esc, normalizeTime, parseDateLoose } from './shared.js';
 
 const FIELDS = [
-  ['', 'Ignore'], ['driver', 'Driver name'], ['type', 'Type (base / trips / disposal)'], ['date', 'Date'],
-  ['shift', 'Shift (e.g. 0700-1900)'], ['start', 'Start time'], ['end', 'End time'], ['note', 'Note'],
+  ['', 'Ignore'], ['driver', 'Driver name'], ['mobile', 'Mobile number'], ['vehicle', 'Vehicle number'],
+  ['type', 'Type (base / trips / disposal)'], ['date', 'Date'], ['shift', 'Shift (e.g. 0700-1900)'],
+  ['start', 'Start time'], ['end', 'End time'], ['status', 'Status (e.g. Active)'], ['note', 'Note'],
 ];
 const MAP_KEY = 'al-import-map';
 const TIME = /^\d{1,2}[:.]?\d{2}$/;
@@ -36,9 +37,13 @@ export function detectType(v) {
 }
 
 function guessFromHeader(h) {
-  const s = h.toLowerCase();
-  if (/name|driver/.test(s)) return 'driver';
+  const s = h.toLowerCase().trim();
+  if (/mobile|phone|contact|\bhp\b/.test(s)) return 'mobile';
+  if (/vehicle\s*(no|num|number|plate)|plate/.test(s)) return 'vehicle';
+  if (/vehicle|\biu\b|source/.test(s)) return ''; // vehicle type / source and IU number are not imported
   if (/type|category|role|fleet/.test(s)) return 'type';
+  if (/status/.test(s)) return 'status';
+  if (/name|driver/.test(s)) return 'driver';
   if (/date|day/.test(s)) return 'date';
   if (/shift|timing/.test(s)) return 'shift';
   if (/start|from|time in|report/.test(s)) return 'start';
@@ -75,7 +80,7 @@ export function openImport({ date, existing, onImport }) {
   const go = dlg.querySelector('#imp-go');
   dlg.querySelector('[data-close]').onclick = () => dlg.close();
 
-  let table = [], hasHeader = false, map = [], dateFilter = '*', defaultType = 'base', skipDupes = true, result = [];
+  let table = [], hasHeader = false, map = [], dateFilter = '*', statusFilter = null, defaultType = 'base', skipDupes = true, result = [];
   const saved = JSON.parse(localStorage.getItem(MAP_KEY) || '{}');
 
   function analyse() {
@@ -95,6 +100,7 @@ export function openImport({ date, existing, onImport }) {
       return f;
     });
     dateFilter = '*';
+    statusFilter = null;
     draw();
   }
 
@@ -106,13 +112,14 @@ export function openImport({ date, existing, onImport }) {
     for (const r of data) {
       const get = f => (col(f) >= 0 ? r[col(f)] || '' : '');
       if (col('date') >= 0 && dateFilter !== '*' && get('date') !== dateFilter) continue;
+      if (col('status') >= 0 && statusFilter && statusFilter !== '*' && get('status').toLowerCase() !== statusFilter.toLowerCase()) continue;
       const driver = get('driver').trim();
       if (!driver) continue;
       if (skipDupes && have.has(driver.toLowerCase())) continue;
       let start = normalizeTime(get('start')), end = normalizeTime(get('end'));
       const m = get('shift').match(RANGE);
       if (m) { start ||= normalizeTime(m[1]); end ||= normalizeTime(m[2]); }
-      out.push({ type: detectType(get('type')) || defaultType, driver, start, end, note: get('note').trim() });
+      out.push({ type: detectType(get('type')) || defaultType, driver, mobile: get('mobile').trim(), vehicle: get('vehicle').trim().toUpperCase(), start, end, note: get('note').trim() });
       have.add(driver.toLowerCase());
     }
     return out;
@@ -130,6 +137,14 @@ export function openImport({ date, existing, onImport }) {
       dateOpts = `<label>Only rows with date
         <select id="imp-date"><option value="*">All rows</option>${values.map(v => `<option ${v === dateFilter ? 'selected' : ''} value="${esc(v)}">${esc(v)}${parseDateLoose(v) === date ? ' (this day)' : ''}</option>`).join('')}</select></label>`;
     }
+    const statusCol = map.indexOf('status');
+    let statusOpts = '';
+    if (statusCol >= 0) {
+      const values = [...new Set(data.map(r => r[statusCol] || '').filter(Boolean))];
+      if (statusFilter == null) statusFilter = values.find(v => /^active$/i.test(v)) ?? '*';
+      statusOpts = `<label>Only rows with status
+        <select id="imp-status"><option value="*">Any status</option>${values.map(v => `<option ${v === statusFilter ? 'selected' : ''} value="${esc(v)}">${esc(v)}</option>`).join('')}</select></label>`;
+    }
     result = compute();
     const counts = TYPES.map(t => `${t.label}: <b>${result.filter(r => r.type === t.id).length}</b>`).join(' · ');
 
@@ -143,6 +158,7 @@ export function openImport({ date, existing, onImport }) {
       </table></div>
       <div class="imp-opts">
         ${dateOpts}
+        ${statusOpts}
         <label>${map.includes('type') ? 'Type for rows without a recognised type' : 'Import all rows as'}
           <select id="imp-type">${TYPES.map(t => `<option value="${t.id}" ${t.id === defaultType ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>
         <label class="inline"><input type="checkbox" id="imp-dupes" ${skipDupes ? 'checked' : ''}> Skip drivers already on this day</label>
@@ -160,6 +176,7 @@ export function openImport({ date, existing, onImport }) {
       draw();
     });
     body.querySelector('#imp-date')?.addEventListener('change', e => { dateFilter = e.target.value; draw(); });
+    body.querySelector('#imp-status')?.addEventListener('change', e => { statusFilter = e.target.value; draw(); });
     body.querySelector('#imp-type').onchange = e => { defaultType = e.target.value; draw(); };
     body.querySelector('#imp-dupes').onchange = e => { skipDupes = e.target.checked; draw(); };
   }
