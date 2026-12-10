@@ -34,7 +34,7 @@ The values in `firebaseConfig` are not secret; the rules in steps 4–5 are what
 
 Either works. It's plain HTML/JS with no build step.
 
-- **GitHub Pages:** merge to `main`, then repo **Settings → Pages → Deploy from a branch → `main` / root**. The site is at `https://danstack1.github.io/websiteWorkshop/`.
+- **GitHub Pages (set up):** every push to `main` runs `.github/workflows/pages.yml`, which publishes the site to `https://danstack1.github.io/websiteWorkshop/`. One-time setup: repo **Settings → Pages → Source: GitHub Actions**. You can also re-run it by hand from the **Actions** tab ("Deploy website" → Run workflow).
 - **Firebase Hosting:** `npm install -g firebase-tools`, `firebase login`, `firebase use --add` (pick your project), `firebase deploy`. That also publishes both rules files.
 
 ## Files
