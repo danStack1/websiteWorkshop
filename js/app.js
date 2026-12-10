@@ -1,4 +1,4 @@
-import { TYPES, COLS, STATUS_LABEL, typeLabel, colLabel, esc, normalizeTime, ymd, addDays, colorFor, newId } from './shared.js';
+import { TYPES, COLS, STATUS_LABEL, typeLabel, colLabel, esc, normalizeTime, ymd, addDays, colorFor, newId, shiftKey, byShift } from './shared.js';
 import { firebaseConfig, RETAIN_DAYS } from './config.js';
 import { openImport } from './import.js';
 
@@ -111,7 +111,7 @@ function renderDayHead() {
 }
 
 const getRow = id => state.rows.find(r => r.id === id);
-const rowsOf = type => state.rows.filter(r => r.type === type);
+const rowsOf = type => state.rows.filter(r => r.type === type).sort(byShift);
 const flatRows = () => TYPES.flatMap(t => rowsOf(t.id));
 const isFilled = r => (r.driver || '').trim() && r.status?.driver !== 'red';
 const cellEl = (rowId, col) => document.querySelector(`td.cell[data-row="${rowId}"][data-col="${col}"]`);
@@ -148,7 +148,13 @@ function sectionHtml(t) {
     ? `<b>${filled}</b> of ${req}${short ? `, <em>${short} short</em>` : filled > req ? `, ${filled - req} extra` : ', full'}`
     : `<b>${filled}</b> driver${filled === 1 ? '' : 's'}, no target set`;
   const body = rows.length
-    ? rows.map(rowHtml).join('')
+    ? rows.map((r, i) => {
+        const key = shiftKey(r);
+        if (i && key === shiftKey(rows[i - 1])) return rowHtml(r, i);
+        const n = rows.filter(x => shiftKey(x) === key).length;
+        const label = r.start ? `${esc(r.start)}${r.end ? ` – ${esc(r.end)}` : ''}` : 'No start time';
+        return `<tr class="shift"><td colspan="${COLS.length + 1}">${label}<span>${n} driver${n === 1 ? '' : 's'}</span></td></tr>` + rowHtml(r, i);
+      }).join('')
     : `<tr class="empty"><td colspan="${COLS.length + 1}">No ${t.label.toLowerCase()} drivers yet. Import from the poll sheet, or add one below.</td></tr>`;
   return `<section class="sec" data-type="${t.id}">
     <header>
@@ -175,7 +181,7 @@ function rowHtml(r, i) {
   return `<tr data-row="${esc(r.id)}"><td class="num" data-row="${esc(r.id)}">${i + 1}</td>${COLS.map(c => {
     let inner = esc(r[c.id] || '');
     if (c.id === 'driver' && r.prevDrivers?.length) inner = r.prevDrivers.map(p => `<s class="prev">${esc(p)}</s>`).join(' ') + ' ' + inner;
-    return `<td class="cell c-${c.id} ${r.status?.[c.id] || ''}" data-row="${esc(r.id)}" data-col="${c.id}"><div class="v">${inner}</div></td>`;
+    return `<td class="cell c-${c.id} ${r.status?.[c.id] || ''}" data-row="${esc(r.id)}" data-col="${c.id}"${r[c.id] ? ` title="${esc(r[c.id])}"` : ''}><div class="v">${inner}</div></td>`;
   }).join('')}</tr>`;
 }
 
@@ -218,7 +224,10 @@ function renderOnline() {
 function renderSummary() {
   const filled = state.rows.filter(isFilled);
   const F = filled.length;
-  const req = TYPES.reduce((sum, t) => sum + Number(state.day.required?.[t.id] ?? 0), 0);
+  const targeted = TYPES.filter(t => Number(state.day.required?.[t.id] ?? 0) > 0);
+  const req = targeted.reduce((sum, t) => sum + Number(state.day.required[t.id]), 0);
+  const filledTargeted = filled.filter(r => targeted.some(t => t.id === r.type)).length;
+  const someUnset = targeted.length && targeted.length < TYPES.length;
   const n = (...ks) => filled.filter(r => ks.some(k => r.status?.[k] === 'green')).length;
   const issues = state.rows.filter(r => Object.values(r.status || {}).includes('red')).length;
   const stat = (fig, of, label, cls = '') => `<div class="stat ${cls}">
@@ -228,8 +237,10 @@ function renderSummary() {
     </div>`;
   const done = k => (F && k === F ? 'good' : '');
   $('#stats').innerHTML = [
-    stat(F, req || null, req ? 'Drivers filled' : 'Drivers, no target set', req ? (F >= req ? 'good' : 'bad') : ''),
-    stat(n('grooming'), F, 'Groomed', done(n('grooming'))),
+    req
+      ? stat(filledTargeted, req, someUnset ? `Filled in ${targeted.map(t => t.label).join(' + ')}` : 'Drivers filled', filledTargeted >= req ? 'good' : 'bad')
+      : stat(F, null, 'Drivers, no target set'),
+    stat(n('grooming', 'driver'), F, 'Groomed', done(n('grooming', 'driver'))),
     stat(n('start'), F, 'Started on time', done(n('start'))),
     stat(n('end', 'standDown'), F, 'Stood down', done(n('end', 'standDown'))),
     stat(issues, null, issues === 1 ? 'Issue' : 'Issues', issues ? 'bad' : ''),
@@ -362,7 +373,7 @@ function wireUi() {
     const add = e.target.closest('.add-row');
     if (!add) return;
     const id = newId();
-    write(store.addRows(state.date, [{ id, type: add.dataset.type, order: Date.now(), driver: '', start: '', end: '', grooming: '', standDown: '', note: '', status: {} }]));
+    write(store.addRows(state.date, [{ id, type: add.dataset.type, order: Date.now(), driver: '', mobile: '', vehicle: '', start: '', end: '', grooming: '', standDown: '', note: '', status: {} }]));
     log(`added a row to ${typeLabel(add.dataset.type)}`);
     state.sel = { rowId: id, col: 'driver' };
   });
@@ -392,7 +403,7 @@ function wireUi() {
     existing: state.rows,
     onImport(rows) {
       const base = Date.now();
-      const docs = rows.map((r, i) => ({ id: newId() + i, order: base + i, grooming: '', standDown: '', status: {}, ...r }));
+      const docs = rows.map((r, i) => ({ id: newId() + i, order: base + i, mobile: '', vehicle: '', grooming: '', standDown: '', status: {}, ...r }));
       write(store.addRows(state.date, docs));
       const counts = TYPES.map(t => [t.label, docs.filter(d => d.type === t.id).length]).filter(([, n]) => n);
       log(`imported ${docs.length} driver${docs.length === 1 ? '' : 's'} (${counts.map(([l, n]) => `${l} ${n}`).join(', ')})`);

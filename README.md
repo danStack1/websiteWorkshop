@@ -14,7 +14,9 @@ It runs with no setup in **demo mode**: data is saved in your browser only. Open
 | Mark a cell | Toolbar buttons, or **Alt+1** green (done / on time), **Alt+2** yellow (changed), **Alt+3** red (problem), **Alt+0** clear |
 | Last-minute cancellation | Select the driver → **Replace driver**. The old name stays crossed out, the cell turns yellow, the reason goes in the note |
 | Required count | Edit the number next to each section title. The counter turns red when short |
-| Import the poll | **Import from sheet** → in Google Sheets select the rows, copy, paste. Pick what each column is, filter to the day, check the preview, import |
+| Import the poll | **Import from sheet** → select the rows in the sheet (header row included), copy, paste. Columns like *Date, Driver Type, Driver Name, Driver Mobile Number, Vehicle Number, Start Time, End Time, Status* are recognised automatically; vehicle source, vehicle type and IU number are skipped. It keeps only the day you're on and `Active` rows (both changeable), then shows a preview |
+| Shifts | Drivers are grouped by shift (start – end time), like the sheet |
+| Grooming | Mark the Grooming cell green, or the driver's name green as in the sheet; both count as groomed |
 | History | The Activity panel shows who changed what, and when |
 
 Past days are deleted automatically after 4 days (`RETAIN_DAYS` in `js/config.js`).

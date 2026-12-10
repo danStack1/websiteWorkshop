@@ -127,14 +127,21 @@ kbd { font: 11px/1 var(--wide); color: var(--muted); border: 1px solid var(--rul
 
 /* Roster table */
 .tablewrap { overflow-x: auto; }
-.grid { border-collapse: collapse; width: 100%; table-layout: fixed; min-width: 760px; }
+.grid { border-collapse: collapse; width: 100%; table-layout: fixed; min-width: 940px; }
 .grid th { text-align: left; font-weight: 500; font-size: 13px; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--ink); }
 .grid td { border-bottom: 1px solid var(--rule); padding: 0; height: 40px; position: relative; }
 .grid td + td { border-left: 1px solid var(--rule); }
 .grid .num { width: 40px; text-align: left; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; padding-left: 0; }
 .grid th.num { padding-left: 0; }
-.grid .c-driver { width: 27%; }
-.grid .c-start, .grid .c-end, .grid .c-grooming, .grid .c-standDown { width: 11%; }
+.grid .c-driver { width: 23%; }
+.grid .c-mobile { width: 10.5%; }
+.grid .c-vehicle { width: 11.5%; }
+.grid .c-start, .grid .c-end { width: 8%; }
+.grid .c-grooming, .grid .c-standDown { width: 9.5%; }
+.grid td.c-mobile .v, .grid td.c-vehicle .v { font-variant-numeric: tabular-nums; }
+.grid tr.shift td { height: auto; padding: 16px 0 6px; border-bottom: 1px solid var(--ink); font-weight: 800; font-stretch: 112%; font-size: 15px; font-variant-numeric: tabular-nums; }
+.grid tr.shift td span { margin-left: 10px; font-weight: 400; font-stretch: 100%; font-size: 13px; color: var(--muted); }
+.grid tbody tr.shift:first-child td { padding-top: 10px; }
 .grid td.cell { cursor: cell; user-select: none; }
 .grid td .v { padding: 9px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .grid td.c-driver .v { font-weight: 600; }
